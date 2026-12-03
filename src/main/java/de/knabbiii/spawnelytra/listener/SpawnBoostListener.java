@@ -4,8 +4,8 @@ import de.knabbiii.spawnelytra.SpawnElytra;
 import de.knabbiii.spawnelytra.data.AreaConfig;
 import de.knabbiii.spawnelytra.data.DataManager;
 import de.knabbiii.spawnelytra.data.MessagesConfig;
+import de.knabbiii.spawnelytra.pads.AscentTracker;
 import de.knabbiii.spawnelytra.pads.JumpPad;
-import de.knabbiii.spawnelytra.pads.LaunchMath;
 import de.knabbiii.spawnelytra.pads.PadStore;
 import de.knabbiii.spawnelytra.util.BedrockSupport;
 import de.knabbiii.spawnelytra.util.UpdateChecker;
@@ -98,10 +98,6 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     private final FileConfiguration messages;
 
     // --- Jump pads (ATDisc fork) ----------------------------------------------------------------
-    /** Longest a pad launch may rise before the glide starts anyway (ticks). */
-    private static final int PAD_MAX_ASCENT_TICKS = 60;
-    /** Ticks after launch before apex detection starts, so the first tick on the pad is ignored. */
-    private static final int PAD_MIN_ASCENT_TICKS = 3;
     /** Idle pad particles are drawn every this many run() calls (run() is every 5 ticks). */
     private static final int PAD_PARTICLE_INTERVAL = 4;
     /** Idle pad particles are only drawn for pads within this distance of a player (blocks). */
@@ -811,9 +807,9 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     }
 
     /**
-     * Sends the player straight up, then starts the glide once they stop rising (or after
-     * {@link #PAD_MAX_ASCENT_TICKS}). Fall damage is cancelled throughout. If they come back
-     * down onto solid ground before that (e.g. hit a ceiling), the launch just ends.
+     * Sends the player straight up, then starts the glide at the top of the arc as judged by
+     * {@link AscentTracker}. Fall damage is cancelled throughout. If they come back down onto
+     * solid ground before that (e.g. hit a ceiling), the launch just ends.
      */
     private void launchFromPad(Player player, JumpPad pad) {
         UUID playerUUID = player.getUniqueId();
@@ -825,30 +821,30 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         }
         player.getWorld().spawnParticle(Particle.CLOUD, at, 20, 0.3, 0.1, 0.3, 0.05);
 
+        AscentTracker tracker = new AscentTracker(at.getY());
         BukkitTask ascent = new BukkitRunnable() {
-            private int ticks = 0;
-            private double lastY = player.getLocation().getY();
-
             @Override
             public void run() {
                 if (!player.isOnline() || player.isDead()) {
                     cancelPadAscent(playerUUID);
                     return;
                 }
-                ticks++;
-                double y = player.getLocation().getY();
-                double rise = y - lastY;
-                lastY = y;
-                if (ticks < PAD_MIN_ASCENT_TICKS) return;
-
-                if (isPlayerOnGround(player)) {
-                    cancelPadAscent(playerUUID); // came back down without reaching open air
-                    return;
-                }
-                if (LaunchMath.reachedApex(rise) || ticks >= PAD_MAX_ASCENT_TICKS) {
-                    cancelPadAscent(playerUUID);
-                    if (!flying.contains(playerUUID) && isGameModeAllowed(player.getGameMode())) {
-                        startFlight(player);
+                switch (tracker.update(player.getLocation().getY(), isPlayerOnGround(player))) {
+                    case WAITING, RISING -> { }
+                    case APEX -> {
+                        cancelPadAscent(playerUUID);
+                        if (!flying.contains(playerUUID) && isGameModeAllowed(player.getGameMode())) {
+                            startFlight(player);
+                        } else {
+                            fallImmuneAfterTimeout.add(playerUUID);
+                        }
+                    }
+                    case LANDED -> cancelPadAscent(playerUUID);
+                    case NEVER_LEFT -> {
+                        // The server never saw the launch (lag). The client may still be in
+                        // the air, so don't let the eventual landing hurt.
+                        cancelPadAscent(playerUUID);
+                        fallImmuneAfterTimeout.add(playerUUID);
                     }
                 }
             }

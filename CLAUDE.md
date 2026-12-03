@@ -26,12 +26,20 @@ survival), and pads launch **straight up only** (players steer the glide themsel
 
 - `pads/JumpPad` record (world, block x/y/z, power), `pads/PadStore` (pads.yml, owned by the
   plugin main class so it survives `/spawnelytra reload`), `pads/LaunchMath` (pure, unit-tested).
+- **Startup order matters:** the first `getConfig()` in `onEnable` runs the overridden
+  `reloadConfig()`, which builds the listener, and the listener takes the pad store in its
+  constructor. So `padStore` is created before `saveDefaultConfig()`/`getConfig()` (pads.1 got
+  this wrong: pads did nothing until `/spawnelytra reload`).
 - `listener/SpawnBoostListener`:
   - `onMoveOntoPad` (PlayerMoveEvent, MONITOR) fires only on block-to-block moves, checks the feet
     block then the block below.
-  - `launchFromPad` sets velocity (0, power, 0), plays sound/particles, then a 1-tick task watches
-    the Y delta (server-side player velocity is unreliable) and calls `startFlight` at the apex
-    (rise <= 0.05/tick) or after 60 ticks. Lands before apex = launch just ends.
+  - `launchFromPad` sets velocity (0, power, 0), plays sound/particles, then a 1-tick task feeds
+    the server-side Y into `pads/AscentTracker` (pure, unit-tested). Movement is client-driven, so
+    with ping the server sees the player still on the pad for several ticks after launch: the
+    tracker waits until Y is 1 block above the pad before judging anything (pads.1 checked after
+    3 ticks, saw "on ground", and dropped the launch with no glide and no fall protection). Apex =
+    no new high for 3 ticks or 0.3 below the high, or 80 ticks. If the server never sees the
+    player leave, the next fall-damage hit is cancelled.
   - `startFlight` was extracted from upstream's `onDoubleJump`, so both triggers share it.
   - Fall damage is cancelled during the ascent (`padAscents`) and the glide (`flying`).
   - `spawnFlightEnabled: false` turns off upstream's double-jump area entirely. With it off, the

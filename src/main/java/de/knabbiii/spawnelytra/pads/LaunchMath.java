@@ -38,18 +38,4 @@ public final class LaunchMath {
         }
         return Math.min(power, MAX_POWER);
     }
-
-    /**
-     * Whether a launched player has reached the top of the arc, judged from how far they rose in
-     * the last tick. Server-side player velocity is unreliable (movement is client-driven), so
-     * the position delta is used instead.
-     *
-     * @param risePerTick Y gained since the previous tick (negative when falling)
-     */
-    public static boolean reachedApex(double risePerTick) {
-        return risePerTick <= APEX_RISE_THRESHOLD;
-    }
-
-    /** Rising less than this per tick counts as the top of the arc (blocks). */
-    public static final double APEX_RISE_THRESHOLD = 0.05;
 }

@@ -36,11 +36,13 @@ public class SpawnElytra extends JavaPlugin {
     @Override
     public void onEnable() {
         instance = this;
+        // Before the first getConfig(): that call runs reloadConfig(), which builds the listener,
+        // and the listener takes the pad store at construction.
+        padStore = new PadStore(this);
         saveDefaultConfig();
         debugMode = getConfig().getBoolean("debugMode", false);
 
         new DataManager(this);
-        padStore = new PadStore(this);
         
         if (getConfig().getBoolean("enableMetrics", true)) {
             new Metrics(this, 28033);

@@ -1,7 +1,6 @@
 package de.knabbiii.spawnelytra.pads;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -37,12 +36,5 @@ class LaunchMathTest {
         assertEquals(LaunchMath.MAX_POWER, LaunchMath.clampPower(50));
         assertEquals(2.5, LaunchMath.clampPower(2.5));
         assertEquals(LaunchMath.MIN_POWER, LaunchMath.clampPower(Double.NaN));
-    }
-
-    @Test
-    void apexWhenRiseStops() {
-        assertFalse(LaunchMath.reachedApex(0.5));
-        assertTrue(LaunchMath.reachedApex(0.01));
-        assertTrue(LaunchMath.reachedApex(-0.2));
     }
 }
