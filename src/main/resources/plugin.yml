@@ -1,9 +1,9 @@
 main: de.knabbiii.spawnelytra.SpawnElytra
-version: 2.6.1
+version: 2.6.1-pads.1
 api-version: '1.20'
 author: Knabbiii
 name: SpawnElytra
-description: "Enable elytra-like flight mechanics at spawn without requiring elytra wings. Double-jump to fly and boost with F key (Java) or Sneak (Bedrock)! Configurable circle or custom rectangular spawn areas, optional max flight duration, fully customizable messages. Built with Java 21 for optimal performance. Geyser/Bedrock compatible."
+description: "Jump pads (ATDisc fork) plus: enable elytra-like flight mechanics at spawn without requiring elytra wings. Double-jump to fly and boost with F key (Java) or Sneak (Bedrock)! Configurable circle or custom rectangular spawn areas, optional max flight duration, fully customizable messages. Built with Java 21 for optimal performance. Geyser/Bedrock compatible."
 website: https://github.com/Knabbiii/SpawnElytra
 softdepend: [floodgate, Geyser-Spigot]
 
@@ -11,7 +11,7 @@ commands:
   spawnelytra:
     description: Main SpawnElytra command
     aliases: [se, selytra]
-    usage: /<command> [reload|info|visualize|setup|center]
+    usage: /<command> [reload|info|visualize|setup|center|pad]
     permission: spawnelytra.admin
     permission-message: You don't have permission to use this command.
 
@@ -22,6 +22,9 @@ permissions:
   spawnelytra.useboost:
     description: Allows players to use boost functionality
     default: true
+  spawnelytra.pad:
+    description: Allows being launched by jump pads
+    default: true
   spawnelytra.admin:
     description: Allows access to admin commands like reload
     default: op
@@ -31,4 +34,5 @@ permissions:
     children:
       spawnelytra.use: true
       spawnelytra.useboost: true
+      spawnelytra.pad: true
       spawnelytra.admin: true

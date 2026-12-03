@@ -3,6 +3,7 @@ package de.knabbiii.spawnelytra;
 import de.knabbiii.spawnelytra.commands.SpawnElytraCommand;
 import de.knabbiii.spawnelytra.data.DataManager;
 import de.knabbiii.spawnelytra.listener.SpawnBoostListener;
+import de.knabbiii.spawnelytra.pads.PadStore;
 import de.knabbiii.spawnelytra.util.UpdateChecker;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.event.HandlerList;
@@ -14,6 +15,7 @@ public class SpawnElytra extends JavaPlugin {
     
     private static SpawnElytra instance;
     private SpawnBoostListener listener;
+    private PadStore padStore;
     private static boolean debugMode = false;
 
     public static boolean isDebugMode() { return debugMode; }
@@ -26,6 +28,11 @@ public class SpawnElytra extends JavaPlugin {
         return listener;
     }
 
+    /** Registered jump pads; lives as long as the plugin, so it survives /spawnelytra reload. */
+    public PadStore getPadStore() {
+        return padStore;
+    }
+
     @Override
     public void onEnable() {
         instance = this;
@@ -33,6 +40,7 @@ public class SpawnElytra extends JavaPlugin {
         debugMode = getConfig().getBoolean("debugMode", false);
 
         new DataManager(this);
+        padStore = new PadStore(this);
         
         if (getConfig().getBoolean("enableMetrics", true)) {
             new Metrics(this, 28033);

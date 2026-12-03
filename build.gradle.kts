@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "de.knabbiii.spawnelytra"
-version = "2.6.1"
+version = "2.6.1-pads.1"
 
 repositories {
     mavenCentral()
@@ -22,6 +22,15 @@ dependencies {
     compileOnly("org.geysermc.floodgate:api:2.2.3-SNAPSHOT")
     // bStats metrics
     implementation("org.bstats:bstats-bukkit:3.0.2")
+
+    // Unit tests for the pure jump-pad math (ATDisc fork)
+    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 java {

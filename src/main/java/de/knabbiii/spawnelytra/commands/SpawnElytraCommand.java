@@ -2,6 +2,10 @@ package de.knabbiii.spawnelytra.commands;
 
 import de.knabbiii.spawnelytra.SpawnElytra;
 import de.knabbiii.spawnelytra.data.AreaConfig;
+import de.knabbiii.spawnelytra.pads.JumpPad;
+import de.knabbiii.spawnelytra.pads.LaunchMath;
+import de.knabbiii.spawnelytra.pads.PadStore;
+import org.bukkit.block.Block;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -87,6 +91,9 @@ public class SpawnElytraCommand implements CommandExecutor, TabCompleter, Listen
 
             case "center":
                 return handleCenter(sender, args);
+
+            case "pad":
+                return handlePad(sender, args);
 
             default:
                 sendHelpMessage(sender);
@@ -275,6 +282,99 @@ public class SpawnElytraCommand implements CommandExecutor, TabCompleter, Listen
         return true;
     }
 
+    /**
+     * /spawnelytra pad add [power] | remove | power &lt;n&gt; | list. The pad block is the one the
+     * admin is standing in (a pressure plate or carpet) or, if that is air, the block below.
+     */
+    private boolean handlePad(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("spawnelytra.admin")) {
+            sender.sendMessage(ChatColor.RED + "You don't have permission to use this command.");
+            return true;
+        }
+        PadStore store = getPlugin().getPadStore();
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+
+        if (sub.equals("list")) {
+            if (store.all().isEmpty()) {
+                sender.sendMessage(ChatColor.YELLOW + "No jump pads yet. Stand on a block and run /spawnelytra pad add.");
+                return true;
+            }
+            sender.sendMessage(ChatColor.GOLD + "=== Jump Pads (" + store.all().size() + ") ===");
+            for (JumpPad pad : store.all()) {
+                sender.sendMessage(ChatColor.WHITE + pad.describe() + ChatColor.GRAY + "  power "
+                        + formatPower(pad.power()));
+            }
+            return true;
+        }
+
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(ChatColor.RED + "Only players can use this command.");
+            return true;
+        }
+        Block feet = player.getLocation().getBlock();
+        Block target = feet.getType().isAir() ? feet.getRelative(0, -1, 0) : feet;
+
+        switch (sub) {
+            case "add" -> {
+                double power = getPlugin().getConfig().getDouble("pads.defaultPower", 2.5);
+                if (args.length > 2) {
+                    Double parsed = parsePower(player, args[2]);
+                    if (parsed == null) return true;
+                    power = parsed;
+                }
+                power = LaunchMath.clampPower(power);
+                JumpPad pad = new JumpPad(target.getWorld().getName(), target.getX(), target.getY(), target.getZ(), power);
+                boolean replaced = store.at(target) != null;
+                store.put(pad);
+                player.sendMessage(ChatColor.GREEN + (replaced ? "Jump pad updated" : "Jump pad created")
+                        + " on " + target.getType().name().toLowerCase(Locale.ROOT) + " at " + pad.describe()
+                        + ChatColor.GRAY + " (power " + formatPower(power) + "). Step off and back on to try it.");
+            }
+            case "remove" -> {
+                JumpPad removed = store.remove(target);
+                if (removed == null && target != feet) removed = store.remove(feet);
+                player.sendMessage(removed == null
+                        ? ChatColor.RED + "You're not standing on a jump pad."
+                        : ChatColor.GREEN + "Jump pad at " + removed.describe() + " removed.");
+            }
+            case "power" -> {
+                JumpPad pad = store.at(target);
+                if (pad == null) {
+                    player.sendMessage(ChatColor.RED + "You're not standing on a jump pad.");
+                    return true;
+                }
+                if (args.length < 3) {
+                    player.sendMessage(ChatColor.YELLOW + "This pad's power is " + formatPower(pad.power())
+                            + ChatColor.GRAY + ". Change it with /spawnelytra pad power <" + LaunchMath.MIN_POWER
+                            + "-" + LaunchMath.MAX_POWER + ">.");
+                    return true;
+                }
+                Double parsed = parsePower(player, args[2]);
+                if (parsed == null) return true;
+                double power = LaunchMath.clampPower(parsed);
+                store.put(pad.withPower(power));
+                player.sendMessage(ChatColor.GREEN + "Pad power set to " + formatPower(power) + ".");
+            }
+            default -> player.sendMessage(ChatColor.RED + "Usage: /spawnelytra pad <add [power]|remove|power <n>|list>");
+        }
+        return true;
+    }
+
+    private Double parsePower(Player player, String text) {
+        try {
+            return Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            player.sendMessage(ChatColor.RED + "'" + text + "' is not a number. Power is "
+                    + LaunchMath.MIN_POWER + " to " + LaunchMath.MAX_POWER + " (blocks/tick).");
+            return null;
+        }
+    }
+
+    /** e.g. "2.5 (~29 blocks up)". */
+    private String formatPower(double power) {
+        return String.format(Locale.ROOT, "%.1f (~%d blocks up)", power, Math.round(LaunchMath.apexHeight(power)));
+    }
+
     private boolean requireConfiguredWorld(Player player) {
         String configuredWorld = getPlugin().getConfig().getString("world");
         if (!player.getWorld().getName().equals(configuredWorld)) {
@@ -306,6 +406,7 @@ public class SpawnElytraCommand implements CommandExecutor, TabCompleter, Listen
             messages.add("%s/spawnelytra visualize [seconds] %s- Show the spawn area outline with particles".formatted(ChatColor.YELLOW, ChatColor.WHITE));
             messages.add("%s/spawnelytra setup %s- Define a custom rectangular spawn area".formatted(ChatColor.YELLOW, ChatColor.WHITE));
             messages.add("%s/spawnelytra center [reset] %s- Set/reset a custom flight area center point".formatted(ChatColor.YELLOW, ChatColor.WHITE));
+            messages.add("%s/spawnelytra pad <add [power]|remove|power <n>|list> %s- Manage jump pads (stand on the pad)".formatted(ChatColor.YELLOW, ChatColor.WHITE));
         }
 
         messages.add("%sPlugin by Knabbiii".formatted(ChatColor.GRAY));
@@ -375,6 +476,7 @@ public class SpawnElytraCommand implements CommandExecutor, TabCompleter, Listen
                 completions.add("visualize");
                 completions.add("setup");
                 completions.add("center");
+                completions.add("pad");
             }
 
             return completions.stream()
@@ -386,6 +488,7 @@ public class SpawnElytraCommand implements CommandExecutor, TabCompleter, Listen
             List<String> options = switch (args[0].toLowerCase()) {
                 case "setup" -> Arrays.asList("pos1", "pos2", "save", "cancel", "reset");
                 case "center" -> Collections.singletonList("reset");
+                case "pad" -> Arrays.asList("add", "remove", "power", "list");
                 default -> Collections.emptyList();
             };
             return options.stream()

@@ -16,6 +16,31 @@ A Minecraft plugin that enables elytra-like flight mechanics at spawn without re
 
 **Enhanced with features inspired by [blax-k's SpawnElytra implementation](https://github.com/blax-k/SpawnElytra)**
 
+## ATDisc fork: jump pads
+
+This fork ([vasuvo/SpawnElytra](https://github.com/vasuvo/SpawnElytra)) adds **jump pads** to
+upstream SpawnElytra 2.6.1. Stepping on a registered pad launches the player straight up; at the
+top of the arc they start gliding (the same virtual elytra as double-jump flight, Bedrock
+included), and the glide ends when they land. Boosts, the flight timer, fall-damage protection
+and landing cleanup are shared with double-jump flight.
+
+| Command (op) | |
+| :--- | :--- |
+| `/spawnelytra pad add [power]` | Make the block you stand in/on a pad (a pressure plate or carpet you stand in, otherwise the block below) |
+| `/spawnelytra pad power [n]` | Show or change the power of the pad you stand on |
+| `/spawnelytra pad remove` | Remove the pad you stand on |
+| `/spawnelytra pad list` | List all pads |
+
+Power is the launch speed in blocks/tick, 0.5 to 4.0: 2.0 rises about 20 blocks, 2.5 about 29,
+3.0 about 40, 4.0 about 63. Pads are stored in `pads.yml`.
+
+New config keys: `spawnFlightEnabled` (set `false` for pads only, no double-jump at spawn) and the
+`pads:` section (`enabled`, `launchSound`, `showParticles`, `defaultPower`). New permission
+`spawnelytra.pad` (default true) allows being launched.
+
+Build with `./gradlew build` (JDK 21; runs the unit tests in `src/test`). The jar is
+`build/libs/SpawnElytra-<version>.jar`.
+
 ## Features
 
 - **Double-jump to fly** - Activate elytra gliding anywhere within the spawn area

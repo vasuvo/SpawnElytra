@@ -10,6 +10,9 @@
 # ===========
 # The essentials most servers only need to touch once.
 
+# Double-jump flight inside the spawn area. Set to false to use jump pads only.
+spawnFlightEnabled: true
+
 # World where the elytra feature is enabled (exact name, case-sensitive)
 world: world
 
@@ -27,6 +30,22 @@ multiplyValue: 5
 #   "forward"    - where the player is looking
 #   "upward"     - straight up
 boostDirection: forward
+
+
+# Jump Pads
+# =========
+# Registered blocks that launch players straight up; the glide starts at the top of the arc and
+# ends on landing, like double-jump flight (same boost, timer and landing rules). Pads work in
+# any world. Manage them in game (op): /spawnelytra pad add [power], pad remove, pad power <n>,
+# pad list. They are stored in pads.yml.
+pads:
+  enabled: true
+  # Sound played at the pad on launch (any Bukkit Sound name, or "none")
+  launchSound: ENTITY_FIREWORK_ROCKET_LAUNCH
+  # Faint particles rising from each pad when a player is within 32 blocks
+  showParticles: true
+  # Launch power for new pads (blocks/tick, 0.5-4.0). 2.0 rises ~20 blocks, 2.5 ~29, 3.0 ~40, 4.0 ~63.
+  defaultPower: 2.5
 
 
 # Boost Limits
@@ -120,6 +139,7 @@ debugMode: false
 # --- Permissions (defined in plugin.yml, referenced here for clarity) ---
 # spawnelytra.use      - Allows using elytra flight (default: true)
 # spawnelytra.useboost - Allows using boost functionality (default: true)
+# spawnelytra.pad      - Allows being launched by jump pads (default: true)
 # spawnelytra.admin    - Allows admin commands like /spawnelytra reload (default: op)
 # spawnelytra.*        - All permissions (default: op)
 

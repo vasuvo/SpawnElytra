@@ -4,6 +4,9 @@ import de.knabbiii.spawnelytra.SpawnElytra;
 import de.knabbiii.spawnelytra.data.AreaConfig;
 import de.knabbiii.spawnelytra.data.DataManager;
 import de.knabbiii.spawnelytra.data.MessagesConfig;
+import de.knabbiii.spawnelytra.pads.JumpPad;
+import de.knabbiii.spawnelytra.pads.LaunchMath;
+import de.knabbiii.spawnelytra.pads.PadStore;
 import de.knabbiii.spawnelytra.util.BedrockSupport;
 import de.knabbiii.spawnelytra.util.UpdateChecker;
 import net.md_5.bungee.api.ChatMessageType;
@@ -93,6 +96,32 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     private final Map<UUID, Integer> lastCountdownSecondShown = new HashMap<>();
     private final Set<UUID> fallImmuneAfterTimeout = new HashSet<>();
     private final FileConfiguration messages;
+
+    // --- Jump pads (ATDisc fork) ----------------------------------------------------------------
+    /** Longest a pad launch may rise before the glide starts anyway (ticks). */
+    private static final int PAD_MAX_ASCENT_TICKS = 60;
+    /** Ticks after launch before apex detection starts, so the first tick on the pad is ignored. */
+    private static final int PAD_MIN_ASCENT_TICKS = 3;
+    /** Idle pad particles are drawn every this many run() calls (run() is every 5 ticks). */
+    private static final int PAD_PARTICLE_INTERVAL = 4;
+    /** Idle pad particles are only drawn for pads within this distance of a player (blocks). */
+    private static final double PAD_PARTICLE_RANGE = 32.0;
+
+    /**
+     * Settings for jump pads.
+     *
+     * @param enabled        whether stepping on a registered pad launches players
+     * @param sound          played at the pad on launch (null = none)
+     * @param showParticles  whether idle particles mark each pad
+     */
+    public record PadSettings(boolean enabled, Sound sound, boolean showParticles) {}
+
+    private final boolean spawnFlightEnabled;
+    private final PadSettings padSettings;
+    private final PadStore pads;
+    /** Players launched by a pad who haven't started gliding yet, with their ascent task. */
+    private final Map<UUID, BukkitTask> padAscents = new HashMap<>();
+    private int runCount = 0;
 
     public static SpawnBoostListener create(Plugin plugin) {
         var config = plugin.getConfig();
@@ -185,7 +214,24 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                 config.getBoolean("showFlightTimerBossBar", true),
                 config.getBoolean("showFlightTimerCountdown", true),
                 config.getBoolean("showFlightTimerTimeoutMessage", true),
-                messages);
+                messages,
+                config.getBoolean("spawnFlightEnabled", true),
+                new PadSettings(
+                        config.getBoolean("pads.enabled", true),
+                        parseSound(plugin, config.getString("pads.launchSound", "ENTITY_FIREWORK_ROCKET_LAUNCH")),
+                        config.getBoolean("pads.showParticles", true)),
+                SpawnElytra.getInstance().getPadStore());
+    }
+
+    /** Resolves a Bukkit sound name; "none" or an empty value means no sound. */
+    private static Sound parseSound(Plugin plugin, String name) {
+        if (name == null || name.isBlank() || name.equalsIgnoreCase("none")) return null;
+        try {
+            return Sound.valueOf(name.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().warning("Invalid pads.launchSound: " + name + ". Using no sound.");
+            return null;
+        }
     }
 
     private SpawnBoostListener(Plugin plugin, int multiplyValue, int spawnRadius, boolean ignoreYInSpawnRadius,
@@ -199,7 +245,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                                boolean disableFireworksInSpawnElytra,
                                long maxFlightDurationMs, boolean flightTimerSound,
                                boolean showFlightTimerBossBar, boolean showFlightTimerCountdown,
-                               boolean showFlightTimerTimeoutMessage, FileConfiguration messages) {
+                               boolean showFlightTimerTimeoutMessage, FileConfiguration messages,
+                               boolean spawnFlightEnabled, PadSettings padSettings, PadStore pads) {
         this.plugin = plugin;
         this.multiplyValue = multiplyValue;
         this.spawnRadius = spawnRadius;
@@ -233,12 +280,19 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         this.showFlightTimerCountdown = showFlightTimerCountdown;
         this.showFlightTimerTimeoutMessage = showFlightTimerTimeoutMessage;
         this.messages = messages;
+        this.spawnFlightEnabled = spawnFlightEnabled;
+        this.padSettings = padSettings;
+        this.pads = pads;
 
         this.runTaskTimer(this.plugin, 0, 5);
     }
 
     @Override
     public void run() {
+        if (padSettings.enabled() && padSettings.showParticles() && ++runCount % PAD_PARTICLE_INTERVAL == 0) {
+            drawPadParticles();
+        }
+
         //Detect Players near Spawn and allow them to toggle flight
         Bukkit.getOnlinePlayers().forEach(player -> {
             UUID playerUUID = player.getUniqueId();
@@ -262,10 +316,12 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                 return;
             }
 
-            boolean inSpawnRadius = isInSpawnRadius(player);
+            boolean inSpawnRadius = spawnFlightEnabled && isInSpawnRadius(player);
             boolean isCurrentlyFlying = flying.contains(playerUUID);
 
-            if (isCurrentlyFlying || player.isGliding()) {
+            // Real-elytra gliders only matter when double-jump flight is on (re-trigger guard);
+            // otherwise leave them, and any /fly they have from other plugins, alone.
+            if (isCurrentlyFlying || (spawnFlightEnabled && player.isGliding())) {
                 // Keep allowFlight disabled while flying/gliding to prevent re-triggering
                 player.setAllowFlight(false);
 
@@ -313,7 +369,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
             }
             return;
         }
-        if (!isInSpawnRadius(player)) return;
+        if (!spawnFlightEnabled || !isInSpawnRadius(player)) return;
 
         // If player is already flying or gliding, just cancel - don't process again
         if (flying.contains(playerUUID) || player.isGliding()) {
@@ -323,7 +379,16 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
 
         event.setCancelled(true);
         player.setAllowFlight(false);
+        startFlight(player);
+    }
 
+    /**
+     * Puts the player into spawn-elytra flight: virtual elytra for Bedrock, flight timer, and
+     * gliding. Shared by the double-jump trigger and jump pads; from here on landing, boosts,
+     * timers and cleanup work the same way whichever started the flight.
+     */
+    private void startFlight(Player player) {
+        UUID playerUUID = player.getUniqueId();
         boolean isBedrock = bedrockPlayers.contains(player.getUniqueId());
         equipVirtualElytraIfBedrock(player, isBedrock);
 
@@ -386,7 +451,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                 && event.getCause() != EntityDamageEvent.DamageCause.FLY_INTO_WALL) return;
 
         UUID playerUUID = event.getEntity().getUniqueId();
-        if (flying.contains(playerUUID) || fallImmuneAfterTimeout.remove(playerUUID)) {
+        if (flying.contains(playerUUID) || padAscents.containsKey(playerUUID)
+                || fallImmuneAfterTimeout.remove(playerUUID)) {
             event.setCancelled(true);
         }
     }
@@ -530,6 +596,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     public void onWorldChange(PlayerChangedWorldEvent event) {
         Player player = event.getPlayer();
         UUID playerUUID = player.getUniqueId();
+        cancelPadAscent(playerUUID);
 
         if (flying.contains(playerUUID)) {
             if (!hasNativeFlight(player.getGameMode())) {
@@ -676,12 +743,14 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         boostReadyAnnounced.remove(playerUUID);
         clearFlightTimer(playerUUID);
         fallImmuneAfterTimeout.remove(playerUUID);
+        cancelPadAscent(playerUUID);
     }
 
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         UUID playerUUID = player.getUniqueId();
+        cancelPadAscent(playerUUID);
 
         // Prevent virtual elytra from dropping on death
         if (flying.contains(playerUUID) && bedrockPlayers.contains(playerUUID)) {
@@ -703,6 +772,114 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         }
     }
 
+
+    // --- Jump pads --------------------------------------------------------------------------
+
+    /**
+     * Launches a player who steps onto a registered pad. Only block-to-block moves are checked,
+     * so standing still on a pad (or landing back on one mid-flight) doesn't re-trigger it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMoveOntoPad(PlayerMoveEvent event) {
+        if (!padSettings.enabled()) return;
+        Location to = event.getTo();
+        if (to == null) return;
+        Location from = event.getFrom();
+        if (from.getBlockX() == to.getBlockX() && from.getBlockY() == to.getBlockY()
+                && from.getBlockZ() == to.getBlockZ()) {
+            return;
+        }
+
+        Player player = event.getPlayer();
+        UUID playerUUID = player.getUniqueId();
+        if (flying.contains(playerUUID) || padAscents.containsKey(playerUUID) || player.isGliding()) return;
+        if (!player.hasPermission("spawnelytra.pad") || !isGameModeAllowed(player.getGameMode())) return;
+
+        JumpPad pad = padUnder(to.getBlock());
+        if (pad != null) {
+            launchFromPad(player, pad);
+        }
+    }
+
+    /**
+     * The pad a player standing in {@code feet} is on: the feet block itself (a pressure plate
+     * or carpet registered as the pad) or the block below it.
+     */
+    private JumpPad padUnder(Block feet) {
+        JumpPad pad = pads.at(feet);
+        return pad != null ? pad : pads.at(feet.getRelative(0, -1, 0));
+    }
+
+    /**
+     * Sends the player straight up, then starts the glide once they stop rising (or after
+     * {@link #PAD_MAX_ASCENT_TICKS}). Fall damage is cancelled throughout. If they come back
+     * down onto solid ground before that (e.g. hit a ceiling), the launch just ends.
+     */
+    private void launchFromPad(Player player, JumpPad pad) {
+        UUID playerUUID = player.getUniqueId();
+        player.setVelocity(new Vector(0, pad.power(), 0));
+
+        Location at = player.getLocation();
+        if (padSettings.sound() != null) {
+            player.getWorld().playSound(at, padSettings.sound(), 1.0f, 1.0f);
+        }
+        player.getWorld().spawnParticle(Particle.CLOUD, at, 20, 0.3, 0.1, 0.3, 0.05);
+
+        BukkitTask ascent = new BukkitRunnable() {
+            private int ticks = 0;
+            private double lastY = player.getLocation().getY();
+
+            @Override
+            public void run() {
+                if (!player.isOnline() || player.isDead()) {
+                    cancelPadAscent(playerUUID);
+                    return;
+                }
+                ticks++;
+                double y = player.getLocation().getY();
+                double rise = y - lastY;
+                lastY = y;
+                if (ticks < PAD_MIN_ASCENT_TICKS) return;
+
+                if (isPlayerOnGround(player)) {
+                    cancelPadAscent(playerUUID); // came back down without reaching open air
+                    return;
+                }
+                if (LaunchMath.reachedApex(rise) || ticks >= PAD_MAX_ASCENT_TICKS) {
+                    cancelPadAscent(playerUUID);
+                    if (!flying.contains(playerUUID) && isGameModeAllowed(player.getGameMode())) {
+                        startFlight(player);
+                    }
+                }
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+        padAscents.put(playerUUID, ascent);
+    }
+
+    private void cancelPadAscent(UUID playerUUID) {
+        BukkitTask task = padAscents.remove(playerUUID);
+        if (task != null) task.cancel();
+    }
+
+    /** Small rising particles on each pad near a player, so players can spot pads. */
+    private void drawPadParticles() {
+        double rangeSq = PAD_PARTICLE_RANGE * PAD_PARTICLE_RANGE;
+        for (JumpPad pad : pads.all()) {
+            World padWorld = Bukkit.getWorld(pad.world());
+            if (padWorld == null || !padWorld.isChunkLoaded(pad.x() >> 4, pad.z() >> 4)) continue;
+            Location top = new Location(padWorld, pad.x() + 0.5, pad.y() + 1.1, pad.z() + 0.5);
+            boolean someoneNear = false;
+            for (Player p : padWorld.getPlayers()) {
+                if (p.getLocation().distanceSquared(top) <= rangeSq) {
+                    someoneNear = true;
+                    break;
+                }
+            }
+            if (someoneNear) {
+                padWorld.spawnParticle(Particle.END_ROD, top, 3, 0.25, 0.1, 0.25, 0.02);
+            }
+        }
+    }
 
     private boolean isInSpawnRadius(Player player) {
         if (!player.getWorld().equals(world)) return false;
@@ -1250,6 +1427,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         visualizationTasks.clear();
         flightBossBars.values().forEach(BossBar::removeAll);
         flightBossBars.clear();
+        padAscents.values().forEach(BukkitTask::cancel);
+        padAscents.clear();
     }
 
     /**
