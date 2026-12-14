@@ -1,0 +1,40 @@
+# Our changes to SpawnElytra
+
+SpawnElytra is made by Knabbiii (MIT). This file lists everything ATDisc changed in it.
+Anything not listed here is the author's original code. The author's code alone is on the branch `original`;
+`python tools/fork.py diff SpawnElytra` in the ATDisc workspace shows the exact difference.
+
+Each entry needs What, Why, Files (in backticks, `*` allowed), Since and Status. How it works:
+`plugins/MODIFYING.md` in the workspace.
+
+## C1: Project files and version
+
+- **What:** `CLAUDE.md`, this document, the fork section in the README, the version number and plugin description, and unit tests in the build.
+- **Why:** Working notes, and labels the build as ours.
+- **Files:** `CLAUDE.md`, `README.md`, `build.gradle.kts`, `src/main/resources/plugin.yml`
+- **Since:** 2.6.1-pads.1 (ba20bc0)
+- **Status:** active
+- **When updating:** The version is in both `build.gradle.kts` and `plugin.yml`.
+
+## C2: Jump pads
+
+- **What:** `/spawnelytra pad add`, `remove`, `power` and `list`. Stepping on a pad launches a player straight up into the usual glide. Pads are stored in `pads.yml`; the settings are under `pads:`, the permission is `spawnelytra.pad`. The start of a glide was moved out of `onDoubleJump` into `startFlight`, so both use the same code.
+- **Why:** The user wanted jump pads for ATDisc, and no existing plugin had them.
+- **Files:** `src/main/java/de/knabbiii/spawnelytra/pads/*`, `src/test/java/de/knabbiii/spawnelytra/pads/*`, `src/main/java/de/knabbiii/spawnelytra/SpawnElytra.java`, `src/main/java/de/knabbiii/spawnelytra/commands/SpawnElytraCommand.java`, `src/main/java/de/knabbiii/spawnelytra/listener/SpawnBoostListener.java`, `src/main/resources/config.yml`, `src/main/resources/plugin.yml`
+- **Since:** 2.6.1-pads.1 (ba20bc0); made reliable with high ping in pads.2 (db88a6e)
+- **Status:** active
+- **When updating:** `padStore` must be created before the first `getConfig()` in `onEnable`.
+
+## C3: Pads without double-jump flight
+
+- **What:** `spawnFlightEnabled: false` turns the original double-jump at spawn off. The plugin then also leaves players with a real elytra alone.
+- **Why:** ATDisc only uses the pads.
+- **Files:** `src/main/java/de/knabbiii/spawnelytra/listener/SpawnBoostListener.java`, `src/main/resources/config.yml`
+- **Since:** 2.6.1-pads.1 (ba20bc0)
+- **Status:** active
+
+## Updates from the author
+
+| Date | Author's version | Our version | Notes |
+| :--- | :--- | :--- | :--- |
+| 2026-12-03 | 2.6.1 | 2.6.1-pads.1 | Starting point (9a84bbc) |

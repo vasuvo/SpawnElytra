@@ -6,7 +6,8 @@ Notes for future Claude sessions. The README's "ATDisc fork" section is the user
 
 - Fork of [Knabbiii/SpawnElytra](https://github.com/Knabbiii/SpawnElytra) (MIT), forked at
   upstream 2.6.1 (commit 9a84bbc) on 2026-12-03. `origin` = vasuvo/SpawnElytra, `upstream` =
-  Knabbiii/SpawnElytra. Pull upstream fixes with `git fetch upstream && git merge upstream/main`.
+  Knabbiii/SpawnElytra, branch `original` = only the author's code. Our changes are listed in ATDISC-CHANGES.md;
+  take the author's updates with `python tools/fork.py update SpawnElytra` (workspace `plugins/MODIFYING.md`).
 - Lives at `Desktop/Claude/ATDisc/plugins/SpawnElytra`. Released and deployed through the ATDisc
   workspace (`bash tools/release.sh plugins/SpawnElytra`, then `ATDisc/plugins/README.md`).
 - **GitHub and commits: vasuvo only** (repo-local identity and gh credential helper are set).
