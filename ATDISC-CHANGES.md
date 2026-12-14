@@ -42,6 +42,15 @@ Each entry needs What, Why, Files (in backticks, `*` allowed), Since and Status.
 - **Status:** active
 - **When updating:** The jump key is read by reflection, because the author compiles against an older API.
 
+## C5: Pads work in Creative
+
+- **What:** Pads also launch Creative players into the glide. They keep their Creative flight: flying over a pad does nothing, and double-tapping jump during the launch or glide switches to normal flight. The double-jump at spawn still ignores Creative, as the author made it.
+- **Why:** Pads did nothing in Creative, because they used the author's game mode check for the double-jump.
+- **Files:** `src/main/java/de/knabbiii/spawnelytra/listener/SpawnBoostListener.java`, `README.md`
+- **Since:** 2.6.1-pads.4
+- **Status:** active
+- **When updating:** Any new `setAllowFlight(false)` from the author on a gliding player needs the `hasNativeFlight` check.
+
 ## Updates from the author
 
 | Date | Author's version | Our version | Notes |

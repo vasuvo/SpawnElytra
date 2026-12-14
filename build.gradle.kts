@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "de.knabbiii.spawnelytra"
-version = "2.6.1-pads.3"
+version = "2.6.1-pads.4"
 
 repositories {
     mavenCentral()

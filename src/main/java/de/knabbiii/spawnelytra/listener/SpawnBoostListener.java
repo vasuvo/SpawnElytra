@@ -304,7 +304,10 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         Bukkit.getOnlinePlayers().forEach(player -> {
             UUID playerUUID = player.getUniqueId();
 
-            if (!player.hasPermission("spawnelytra.use") || !isGameModeAllowed(player.getGameMode())) {
+            // ATDisc: a Creative player in flight was launched by a pad, so let them glide
+            boolean modeAllowed = flying.contains(playerUUID)
+                    ? isPadGameMode(player.getGameMode()) : isGameModeAllowed(player.getGameMode());
+            if (!player.hasPermission("spawnelytra.use") || !modeAllowed) {
                 // Permission was revoked or game mode became disallowed (e.g. mid-flight,
                 // or via a config reload) - forcibly strip any flight WE granted. Only check our
                 // own tracked state here, not raw getAllowFlight() - that's also true for native
@@ -330,7 +333,9 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
             // otherwise leave them, and any /fly they have from other plugins, alone.
             if (isCurrentlyFlying || (spawnFlightEnabled && player.isGliding())) {
                 // Keep allowFlight disabled while flying/gliding to prevent re-triggering
-                player.setAllowFlight(false);
+                if (!hasNativeFlight(player.getGameMode())) { // ATDisc: Creative keeps its own flight
+                    player.setAllowFlight(false);
+                }
 
                 // Flight-timer feedback takes priority over the boost actionbar. The countdown
                 // itself uses a title (center screen), which never collides with the boost
@@ -366,6 +371,12 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     public void onDoubleJump(PlayerToggleFlightEvent event) {
         Player player = event.getPlayer();
         UUID playerUUID = player.getUniqueId();
+        // ATDisc: a Creative player launched by a pad can switch to normal Creative flight
+        if (event.isFlying() && hasNativeFlight(player.getGameMode())) {
+            cancelPadAscent(playerUUID);
+            if (flying.contains(playerUUID)) endPadFlightInCreative(player);
+            return;
+        }
         if (!player.hasPermission("spawnelytra.use") || !isGameModeAllowed(player.getGameMode())) {
             // No permission, or game mode not allowed - if we previously granted flight/gliding
             // via our own mechanic, revoke it. Otherwise this toggle isn't ours to touch (e.g.
@@ -850,7 +861,9 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         Player player = event.getPlayer();
         UUID playerUUID = player.getUniqueId();
         if (flying.contains(playerUUID) || padAscents.containsKey(playerUUID) || player.isGliding()) return;
-        if (!player.hasPermission("spawnelytra.pad") || !isGameModeAllowed(player.getGameMode())) return;
+        if (!player.hasPermission("spawnelytra.pad") || !isPadGameMode(player.getGameMode())) return;
+        // Flying over a pad in Creative shouldn't throw the player around (and flight would brake the launch)
+        if (player.getGameMode() == GameMode.CREATIVE && player.isFlying()) return;
 
         JumpPad pad = padUnder(to.getBlock());
         if (pad != null) {
@@ -894,7 +907,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                     case WAITING, RISING -> { }
                     case APEX -> {
                         cancelPadAscent(playerUUID);
-                        if (!flying.contains(playerUUID) && isGameModeAllowed(player.getGameMode())) {
+                        if (!flying.contains(playerUUID) && isPadGameMode(player.getGameMode())) {
                             startFlight(player);
                         } else {
                             fallImmuneAfterTimeout.add(playerUUID);
@@ -916,6 +929,22 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     private void cancelPadAscent(UUID playerUUID) {
         BukkitTask task = padAscents.remove(playerUUID);
         if (task != null) task.cancel();
+    }
+
+    /** Ends a pad glide without touching the player's own Creative flight. */
+    private void endPadFlightInCreative(Player player) {
+        UUID playerUUID = player.getUniqueId();
+        flying.remove(playerUUID);
+        player.setGliding(false);
+        resetBoosts(playerUUID);
+        clearFlightTimer(playerUUID);
+        restoreChestplateIfPresent(player);
+        saveData();
+    }
+
+    /** Pads also launch Creative players, unlike the double-jump flight at spawn. */
+    private boolean isPadGameMode(GameMode gameMode) {
+        return gameMode == GameMode.CREATIVE || isGameModeAllowed(gameMode);
     }
 
     /** Small rising particles on each pad near a player, so players can spot pads. */

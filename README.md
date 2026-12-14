@@ -38,6 +38,9 @@ New config keys: `spawnFlightEnabled` (set `false` for pads only, no double-jump
 `pads:` section (`enabled`, `launchSound`, `showParticles`, `defaultPower`). New permission
 `spawnelytra.pad` (default true) allows being launched.
 
+Pads work in Survival, Adventure (unless `disableInAdventure` is on) and Creative. In Creative, flying over
+a pad does nothing, and double-tapping jump during the launch or glide switches to normal Creative flight.
+
 Build with `./gradlew build` (JDK 21; runs the unit tests in `src/test`). The jar is
 `build/libs/SpawnElytra-<version>.jar`.
 

@@ -42,6 +42,10 @@ survival), and pads launch **straight up only** (players steer the glide themsel
     no new high for 3 ticks or 0.3 below the high, or 80 ticks. If the server never sees the
     player leave, the next fall-damage hit is cancelled.
   - `startFlight` was extracted from upstream's `onDoubleJump`, so both triggers share it.
+  - Creative (pads.4): `isPadGameMode` allows it for pads only; the author's `isGameModeAllowed` still
+    keeps double-jump out of Creative. So a Creative player in `flying` always came from a pad. Never call
+    `setAllowFlight(false)` on them (check `hasNativeFlight` first): they'd lose Creative flight until
+    the next game mode switch.
   - Fall damage is cancelled during the ascent (`padAscents`) and the glide (`flying`).
   - `spawnFlightEnabled: false` turns off upstream's double-jump area entirely. With it off, the
     5-tick loop also stops forcing `allowFlight=false` on players gliding with a real elytra.
