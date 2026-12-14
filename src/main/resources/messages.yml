@@ -10,7 +10,9 @@
 
 # Shown when flight activates
 javaActivation: "Press %key% to boost yourself."
-bedrockActivation: "&aPress SNEAK to boost yourself!"
+# Bedrock, with bedrockAutoBoostDelay on (%seconds%) and off
+bedrockBoostHintAuto: "&aJUMP, SNEAK or TAP to boost! &7(automatic in %seconds%s)"
+bedrockBoostHint: "&aJUMP, SNEAK or TAP to boost!"
 
 # Shown when a boost is used
 boostActivated: "&aBoost activated!"

@@ -119,6 +119,11 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     private final Map<UUID, BukkitTask> padAscents = new HashMap<>();
     private int runCount = 0;
 
+    // --- Bedrock boost (ATDisc fork) --------------------------------------------------------------
+    /** Ticks after the glide starts until a Bedrock player who hasn't boosted is boosted anyway; 0 = never. */
+    private final long bedrockAutoBoostTicks;
+    private final Map<UUID, BukkitTask> bedrockAutoBoosts = new HashMap<>();
+
     public static SpawnBoostListener create(Plugin plugin) {
         var config = plugin.getConfig();
         if (!config.contains("multiplyValue") || !config.contains("spawnRadius") || !config.contains("boostEnabled") || !config.contains("world")) {
@@ -216,7 +221,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                         config.getBoolean("pads.enabled", true),
                         parseSound(plugin, config.getString("pads.launchSound", "ENTITY_FIREWORK_ROCKET_LAUNCH")),
                         config.getBoolean("pads.showParticles", true)),
-                SpawnElytra.getInstance().getPadStore());
+                SpawnElytra.getInstance().getPadStore(),
+                Math.max(0L, Math.round(config.getDouble("bedrockAutoBoostDelay", 2.0) * 20)));
     }
 
     /** Resolves a Bukkit sound name; "none" or an empty value means no sound. */
@@ -242,7 +248,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
                                long maxFlightDurationMs, boolean flightTimerSound,
                                boolean showFlightTimerBossBar, boolean showFlightTimerCountdown,
                                boolean showFlightTimerTimeoutMessage, FileConfiguration messages,
-                               boolean spawnFlightEnabled, PadSettings padSettings, PadStore pads) {
+                               boolean spawnFlightEnabled, PadSettings padSettings, PadStore pads,
+                               long bedrockAutoBoostTicks) {
         this.plugin = plugin;
         this.multiplyValue = multiplyValue;
         this.spawnRadius = spawnRadius;
@@ -279,6 +286,10 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         this.spawnFlightEnabled = spawnFlightEnabled;
         this.padSettings = padSettings;
         this.pads = pads;
+        this.bedrockAutoBoostTicks = bedrockAutoBoostTicks;
+        if (!BedrockBoostControls.registerJumpPress(plugin, this, this::boostBedrock)) {
+            plugin.getLogger().info("This server doesn't report the jump key; Bedrock players can't boost with it.");
+        }
 
         this.runTaskTimer(this.plugin, 0, 5);
     }
@@ -385,6 +396,11 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
      */
     private void startFlight(Player player) {
         UUID playerUUID = player.getUniqueId();
+        // ATDisc: check again, in case Floodgate didn't know the player yet when they joined
+        if (!bedrockPlayers.contains(playerUUID)) {
+            BedrockSupport.forget(playerUUID);
+            if (BedrockSupport.isBedrockPlayer(plugin, player)) bedrockPlayers.add(playerUUID);
+        }
         boolean isBedrock = bedrockPlayers.contains(player.getUniqueId());
         equipVirtualElytraIfBedrock(player, isBedrock);
 
@@ -407,6 +423,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         }, 5);
 
         sendActivationMessage(player, isBedrock);
+        if (isBedrock) scheduleBedrockAutoBoost(player);
     }
 
     private void equipVirtualElytraIfBedrock(Player player, boolean isBedrock) {
@@ -424,7 +441,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
 
         if (isBedrock) {
             player.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                new ComponentBuilder(msg("bedrockActivation", "&aPress SNEAK to boost yourself!")).create());
+                new ComponentBuilder(bedrockActivationText()).create());
             return;
         }
 
@@ -459,7 +476,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         UUID playerUUID = player.getUniqueId();
 
         if (!player.hasPermission("spawnelytra.useboost")) return;
-        if (bedrockPlayers.contains(playerUUID)) return; // Bedrock uses sneak
+        if (bedrockPlayers.contains(playerUUID)) return; // Bedrock: see onSneak and boostBedrock
         if (!boostEnabled || !flying.contains(playerUUID) || !canBoost(playerUUID)) return;
 
         event.setCancelled(true);
@@ -477,6 +494,44 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         if (!boostEnabled || !flying.contains(playerUUID) || !canBoost(playerUUID)) return;
 
         applyBoost(player);
+    }
+
+    // ATDisc: more ways to boost for Bedrock, besides sneaking. Jumping is registered in the constructor.
+    @EventHandler
+    public void onSwing(PlayerAnimationEvent event) {
+        boostBedrock(event.getPlayer());
+    }
+
+    /** Boosts a gliding Bedrock player. Does nothing for anyone else, or with no boost left. */
+    private void boostBedrock(Player player) {
+        if (canBoostBedrock(player)) applyBoost(player);
+    }
+
+    private boolean canBoostBedrock(Player player) {
+        UUID playerUUID = player.getUniqueId();
+        return boostEnabled && bedrockPlayers.contains(playerUUID) && flying.contains(playerUUID)
+                && !gracePeriod.contains(playerUUID) && player.isGliding()
+                && player.hasPermission("spawnelytra.useboost") && canBoost(playerUUID);
+    }
+
+    private void scheduleBedrockAutoBoost(Player player) {
+        if (bedrockAutoBoostTicks <= 0) return;
+        UUID playerUUID = player.getUniqueId();
+        BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            bedrockAutoBoosts.remove(playerUUID);
+            if (player.isOnline() && boostCount.getOrDefault(playerUUID, 0) == 0 && canBoostBedrock(player)) {
+                applyBoost(player, BedrockBoostControls.autoBoostDirection(player.getLocation().getDirection()));
+            }
+        }, bedrockAutoBoostTicks);
+        BukkitTask previous = bedrockAutoBoosts.put(playerUUID, task);
+        if (previous != null) previous.cancel();
+    }
+
+    private String bedrockActivationText() {
+        if (bedrockAutoBoostTicks <= 0) return msg("bedrockBoostHint", "&aJUMP, SNEAK or TAP to boost!");
+        String seconds = String.valueOf(bedrockAutoBoostTicks / 20.0).replaceAll("\\.0$", "");
+        return msg("bedrockBoostHintAuto", "&aJUMP, SNEAK or TAP to boost! &7(automatic in %seconds%s)")
+                .replace("%seconds%", seconds);
     }
 
     private boolean canBoost(UUID playerUUID) {
@@ -526,6 +581,10 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
     }
 
     private void applyBoost(Player player) {
+        applyBoost(player, player.getLocation().getDirection());
+    }
+
+    private void applyBoost(Player player, Vector direction) {
         UUID playerUUID = player.getUniqueId();
         int used = boostCount.getOrDefault(playerUUID, 0) + 1;
         boostCount.put(playerUUID, used);
@@ -537,7 +596,7 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         if ("upward".equalsIgnoreCase(boostDirection)) {
             velocity = new Vector(0, multiplyValue, 0);
         } else {
-            velocity = player.getLocation().getDirection().multiply(multiplyValue);
+            velocity = direction.multiply(multiplyValue);
         }
 
         player.setVelocity(velocity);
@@ -740,6 +799,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         clearFlightTimer(playerUUID);
         fallImmuneAfterTimeout.remove(playerUUID);
         cancelPadAscent(playerUUID);
+        BukkitTask autoBoost = bedrockAutoBoosts.remove(playerUUID);
+        if (autoBoost != null) autoBoost.cancel();
     }
 
     @EventHandler
@@ -1425,6 +1486,8 @@ public class SpawnBoostListener extends BukkitRunnable implements Listener {
         flightBossBars.clear();
         padAscents.values().forEach(BukkitTask::cancel);
         padAscents.clear();
+        bedrockAutoBoosts.values().forEach(BukkitTask::cancel);
+        bedrockAutoBoosts.clear();
     }
 
     /**

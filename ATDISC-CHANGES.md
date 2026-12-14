@@ -33,6 +33,15 @@ Each entry needs What, Why, Files (in backticks, `*` allowed), Since and Status.
 - **Since:** 2.6.1-pads.1 (ba20bc0)
 - **Status:** active
 
+## C4: Bedrock boost without the F key
+
+- **What:** Gliding Bedrock players boost by pressing jump, sneaking (the author's way) or tapping/attacking. If they do none of these, they are boosted automatically after `bedrockAutoBoostDelay` seconds (default 2, 0 = off), never downward. Whether someone plays on Bedrock is checked again when the glide starts, and the hint text is new (`bedrockBoostHintAuto`, `bedrockBoostHint` in `messages.yml`, instead of `bedrockActivation`).
+- **Why:** Bedrock has no off-hand key, and sneaking alone didn't work for players on ATDisc.
+- **Files:** `src/main/java/de/knabbiii/spawnelytra/listener/BedrockBoostControls.java`, `src/test/java/de/knabbiii/spawnelytra/listener/*`, `src/main/java/de/knabbiii/spawnelytra/listener/SpawnBoostListener.java`, `src/main/resources/config.yml`, `src/main/resources/messages.yml`, `README.md`
+- **Since:** 2.6.1-pads.3
+- **Status:** active
+- **When updating:** The jump key is read by reflection, because the author compiles against an older API.
+
 ## Updates from the author
 
 | Date | Author's version | Our version | Notes |

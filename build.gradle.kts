@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "de.knabbiii.spawnelytra"
-version = "2.6.1-pads.2"
+version = "2.6.1-pads.3"
 
 repositories {
     mavenCentral()
@@ -27,6 +27,7 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.spigotmc:spigot-api:1.20.1-R0.1-SNAPSHOT")
 }
 
 tasks.test {

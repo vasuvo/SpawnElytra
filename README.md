@@ -46,7 +46,7 @@ Build with `./gradlew build` (JDK 21; runs the unit tests in `src/test`). The ja
 - **Double-jump to fly** - Activate elytra gliding anywhere within the spawn area
 - **Circle or rectangle spawn area** - Use the classic radius, a fixed box, or draw one in-game with `/spawnelytra setup`
 - **Custom center point** - Move the flight area's center off the vanilla world spawn with `/spawnelytra center`
-- **Enhanced boost mechanics** - Press F (Java) or Sneak (Bedrock) to get a speed boost while flying, with optional multiple boosts per flight and a cooldown between them
+- **Enhanced boost mechanics** - Press F (Java) or Jump, Sneak or Tap (Bedrock, or automatic after 2 seconds) to get a speed boost while flying, with optional multiple boosts per flight and a cooldown between them
 - **Max flight duration** - Optionally cap how long a single flight can last, with a boss bar and title countdown, so nobody can fly forever
 - **Bedrock/Geyser compatible** - Full support for Bedrock Edition players via GeyserMC or Floodgate, virtual elytra cannot be displaced by inventory actions
 - **Fully customizable messages** - Every player-facing message lives in `messages.yml` with color codes and placeholders
